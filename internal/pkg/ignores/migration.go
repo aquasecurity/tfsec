@@ -95,7 +95,7 @@ func migrateFile(file string, legacyMapping map[string]string) (MigrationStatist
 		return nil, nil
 	}
 
-	legacyIgnoreRegex := regexp.MustCompile(`tfsec:ignore:([A-Z]{3}\d{3})`)
+	legacyIgnoreRegex := regexp.MustCompile(`tfsec:ignore:([A-Za-z0-9-]+)`)
 
 	fmt.Printf("Running migrations for file: %s\n", file)
 	content, err := os.ReadFile(file)
@@ -106,22 +106,20 @@ func migrateFile(file string, legacyMapping map[string]string) (MigrationStatist
 	contentString := string(content)
 	var stats MigrationStatistics
 
-	matches := legacyIgnoreRegex.FindAllStringSubmatch(contentString, -1)
-
-	for _, match := range matches {
-		legacyCode := match[1]
+	contentString = legacyIgnoreRegex.ReplaceAllStringFunc(contentString, func(match string) string {
+		legacyCode := strings.TrimPrefix(match, "tfsec:ignore:")
 		newCode, ok := legacyMapping[legacyCode]
 		if !ok {
-			continue
+			return match
 		}
 		fmt.Printf("Found %s, migrating to %s\n", legacyCode, newCode)
-		contentString = strings.ReplaceAll(contentString, legacyCode, newCode)
 		stats = append(stats, &migrationStatistic{
 			Filename: file,
 			FromCode: legacyCode,
 			ToCode:   newCode,
 		})
-	}
+		return "tfsec:ignore:" + newCode
+	})
 
 	if err := os.WriteFile(file, []byte(contentString), fs.ModeAppend); err != nil {
 		return nil, err
